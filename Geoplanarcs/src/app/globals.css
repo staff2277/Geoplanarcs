@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+:root {
+  --surface-paper: #f7f6f2;
+  --surface-card: #ffffff;
+  --surface-dark: #0e1310;
+  --ink-primary: #111814;
+  --ink-muted: #4b5750;
+  --emerald-brand: #1f7a44;
+  --emerald-bright: #2db32d;
+  --emerald-soft: #e7f3eb;
+  --border-subtle: #e2e5df;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--surface-paper);
+  color: var(--ink-primary);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display), system-ui, sans-serif;
+}
+
+.font-mono-cad {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+.blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(31, 122, 68, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 122, 68, 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.blueprint-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(45, 179, 45, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(45, 179, 45, 0.09) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
