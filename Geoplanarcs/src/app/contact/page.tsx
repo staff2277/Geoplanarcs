@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { MapPin, Phone, Mail, Send, Clock } from "lucide-react";
 
 const projectTypes = [
@@ -11,6 +11,8 @@ const projectTypes = [
   "Legal & Permit Consultancy",
 ];
 
+const emptySubscribe = () => () => {};
+
 export default function ContactPage() {
   const [formData, setFormData] = useState({
     name: "",
@@ -18,11 +20,12 @@ export default function ContactPage() {
     projectType: projectTypes[0],
     message: "",
   });
-  const [thankYouUrl, setThankYouUrl] = useState("/thank-you");
 
-  useEffect(() => {
-    setThankYouUrl(`${window.location.origin}/thank-you`);
-  }, []);
+  const thankYouUrl = useSyncExternalStore(
+    emptySubscribe,
+    () => `${window.location.origin}/thank-you`,
+    () => "/thank-you"
+  );
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -255,3 +258,4 @@ export default function ContactPage() {
     </div>
   );
 }
+

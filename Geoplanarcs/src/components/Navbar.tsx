@@ -29,10 +29,6 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
   const solidHeader = scrolled || isLightRoute;
 
   return (
@@ -142,6 +138,7 @@ export default function Navbar() {
                   <Link
                     key={link.href}
                     href={link.href}
+                    onClick={() => setMobileOpen(false)}
                     className={`flex items-center justify-between px-4 py-3 rounded-xl text-base font-medium transition-colors ${
                       active
                         ? "bg-[#1f7a44] text-white"
@@ -165,3 +162,4 @@ export default function Navbar() {
     </header>
   );
 }
+

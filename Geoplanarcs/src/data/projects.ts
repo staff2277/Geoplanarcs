@@ -655,3 +655,4 @@ export const ARCHITECTURAL_PROJECTS: ArchitecturalProject[] = [
     ],
   },
 ];
+

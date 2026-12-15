@@ -47,6 +47,7 @@ export default function Plan2DViewer({
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const draggingRef = useRef<{
     active: boolean;
     startX: number;
@@ -74,6 +75,7 @@ export default function Plan2DViewer({
     if ((e.target as HTMLElement).closest("[data-room-interactive='true']")) {
       return;
     }
+    setIsDragging(true);
     draggingRef.current = {
       active: true,
       startX: e.clientX,
@@ -95,6 +97,7 @@ export default function Plan2DViewer({
 
   const handlePointerUp = () => {
     draggingRef.current.active = false;
+    setIsDragging(false);
   };
 
   return (
@@ -234,7 +237,7 @@ export default function Plan2DViewer({
             style={{
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               transformOrigin: "center center",
-              transition: draggingRef.current.active
+              transition: isDragging
                 ? "none"
                 : "transform 160ms ease-out",
             }}
@@ -628,3 +631,4 @@ export default function Plan2DViewer({
     </div>
   );
 }
+

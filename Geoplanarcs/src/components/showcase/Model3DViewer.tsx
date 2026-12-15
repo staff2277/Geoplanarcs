@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
@@ -44,7 +44,25 @@ export default function Model3DViewer({
   const [autoOrbit, setAutoOrbit] = useState(true);
   const [sunProgress, setSunProgress] = useState(58); // 0 morning -> 100 sunset
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("iso");
-  const [webglError, setWebglError] = useState<string | null>(null);
+
+  const webglSupported = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        const canvas = document.createElement("canvas");
+        return !!(
+          window.WebGLRenderingContext &&
+          (canvas.getContext("webgl2") || canvas.getContext("webgl"))
+        );
+      } catch {
+        return false;
+      }
+    },
+    () => true
+  );
+  const webglError = webglSupported
+    ? null
+    : "WebGL 3D context is unavailable in this browser environment.";
 
   // Refs synced to Three.js animation loop without rebuilding the entire scene
   const roofGroupRef = useRef<THREE.Group | null>(null);
@@ -124,17 +142,15 @@ export default function Model3DViewer({
   // Build Three.js scene whenever the active project changes
   useEffect(() => {
     const container = mountRef.current;
-    if (!container) return;
+    if (!container || !webglSupported) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     } catch {
-      setWebglError("WebGL 3D context is unavailable in this browser environment.");
       return;
     }
 
-    setWebglError(null);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
@@ -859,3 +875,4 @@ export default function Model3DViewer({
     </div>
   );
 }
+
