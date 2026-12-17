@@ -121,3 +121,4 @@ export async function DELETE(
   await deleteShowcase(existing.id);
   return NextResponse.json({ ok: true });
 }
+

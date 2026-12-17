@@ -148,7 +148,9 @@ export default function Navbar() {
                 ) : (
                   <UserCheck className="w-4 h-4 text-[#2db32d]" />
                 )}
-                {sessionUser.role === "admin" ? "Admin Studio" : "Client Portal"}
+                {sessionUser.role === "admin"
+                  ? "Admin Studio"
+                  : "Client Portal"}
               </Link>
               <button
                 type="button"
@@ -175,7 +177,7 @@ export default function Navbar() {
                 }`}
               >
                 <LogIn className="w-4 h-4" />
-                Client / Admin Login
+                Sign in
               </Link>
               <Link
                 href="/contact"
@@ -203,7 +205,11 @@ export default function Navbar() {
               : "bg-white/15 border-white/25 text-white backdrop-blur-md"
           }`}
         >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          {mobileOpen ? (
+            <X className="w-5 h-5" />
+          ) : (
+            <Menu className="w-5 h-5" />
+          )}
         </button>
       </nav>
 

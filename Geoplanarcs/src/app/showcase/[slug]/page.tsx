@@ -41,3 +41,4 @@ export default async function ClientShowcasePage(props: {
 
   return <ClientShowcaseView locked={false} showcase={safeShowcase} />;
 }
+

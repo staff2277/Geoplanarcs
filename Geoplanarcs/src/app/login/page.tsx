@@ -62,7 +62,7 @@ export default function LoginPage() {
             GEOPLANARCS ACCESS
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#111814]">
-            Client &amp; Admin Portal
+            Work with us
           </h1>
           <p className="text-sm text-[#4b5750]">
             Sign in to review your custom 2D plans &amp; 3D models, or access

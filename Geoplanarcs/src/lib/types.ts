@@ -66,3 +66,4 @@ export interface ClientShowcase {
   createdAt: string;
   updatedAt: string;
 }
+
