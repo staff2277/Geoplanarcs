@@ -15,6 +15,11 @@ node_modules
 out/
 next-env.d.ts
 
+# Runtime storage (local DB & uploaded client files)
+storage/db.json
+storage/uploads/*
+!storage/uploads/.gitkeep
+
 # Build
 dist
 dist-ssr
