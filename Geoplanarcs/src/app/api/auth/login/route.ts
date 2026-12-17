@@ -11,6 +11,9 @@ import {
 } from "@/lib/storage";
 
 export async function POST(req: NextRequest) {
+  const isHttps =
+    req.headers.get("x-forwarded-proto") === "https" ||
+    req.nextUrl.protocol === "https:";
   try {
     const body = (await req.json()) as {
       mode?: "credentials" | "reference";
@@ -52,9 +55,8 @@ export async function POST(req: NextRequest) {
         user: sessionUser,
         redirectTo: `/showcase/${showcase.slug}`,
       });
-      res.cookies.set(buildSessionCookieOptions().name, token, {
-        ...buildSessionCookieOptions(),
-      });
+      const cookieOpts = buildSessionCookieOptions(isHttps);
+      res.cookies.set(cookieOpts.name, token, cookieOpts);
       return res;
     }
 
@@ -86,9 +88,8 @@ export async function POST(req: NextRequest) {
       user: sessionUser,
       redirectTo: user.role === "admin" ? "/admin" : "/portal",
     });
-    res.cookies.set(buildSessionCookieOptions().name, token, {
-      ...buildSessionCookieOptions(),
-    });
+    const cookieOpts = buildSessionCookieOptions(isHttps);
+    res.cookies.set(cookieOpts.name, token, cookieOpts);
     return res;
   } catch {
     return NextResponse.json(
@@ -97,3 +98,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+

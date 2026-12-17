@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
@@ -12,9 +12,13 @@ import {
   ArrowUpRight,
   CheckCircle2,
   X,
+  Download,
+  FileImage,
+  ShieldCheck,
 } from "lucide-react";
 import { ARCHITECTURAL_PROJECTS } from "@/data/projects";
 import Plan2DViewer from "@/components/showcase/Plan2DViewer";
+import type { ClientShowcase, SessionUser } from "@/lib/types";
 
 const Model3DViewer = dynamic(
   () => import("@/components/showcase/Model3DViewer"),
@@ -39,6 +43,28 @@ export default function Plans3DShowcasePage() {
   );
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [layout, setLayout] = useState<ViewLayout>("split");
+  const [authData, setAuthData] = useState<{
+    user: SessionUser | null;
+    showcases: Array<Omit<ClientShowcase, "accessPasscodeHash">>;
+  }>({ user: null, showcases: [] });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : { user: null, showcases: [] }))
+      .then(
+        (data: {
+          user: SessionUser | null;
+          showcases: Array<Omit<ClientShowcase, "accessPasscodeHash">>;
+        }) => {
+          if (active) setAuthData(data);
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const project = useMemo(
     () =>
@@ -60,6 +86,44 @@ export default function Plans3DShowcasePage() {
   return (
     <div className="pt-24 pb-20 bg-[#f7f6f2] min-h-screen">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-8 space-y-6">
+        {/* Authenticated Client/Admin Quick Jump Banner */}
+        {authData.user && (
+          <div className="bg-[#0e1310] text-white rounded-2xl px-5 py-4 border border-white/10 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <ShieldCheck className="w-5 h-5 text-[#6ee77a] shrink-0" />
+              <div className="text-sm">
+                <span className="font-semibold">
+                  Signed in as {authData.user.name}
+                </span>
+                {authData.showcases.length > 0 && (
+                  <span className="text-white/70 ml-2">
+                    — {authData.showcases.length} custom client showcase(s)
+                    available
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {authData.showcases.slice(0, 2).map((sc) => (
+                <Link
+                  key={sc.id}
+                  href={`/showcase/${sc.slug}`}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#2db32d] text-[#08120a] text-xs font-semibold hover:bg-[#249a24] transition-colors"
+                >
+                  {sc.referenceCode}: {sc.title}
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              ))}
+              <Link
+                href={authData.user.role === "admin" ? "/admin" : "/portal"}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold"
+              >
+                {authData.user.role === "admin" ? "Admin Studio" : "Client Portal"}
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Studio Header & Project Selector */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#dfe4dc] shadow-xs space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -305,6 +369,46 @@ export default function Plans3DShowcasePage() {
                 Request Custom Plans &amp; Quote
                 <ArrowUpRight className="w-4 h-4" />
               </Link>
+            </div>
+
+            {/* Downloadable Architectural Plates */}
+            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#dfe4dc] space-y-4">
+              <div>
+                <p className="text-xs font-mono-cad uppercase tracking-widest text-[#1f7a44]">
+                  Download Plans
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#111814] mt-0.5">
+                  2D Drawing Sheets ({project.planPlates.length})
+                </h3>
+              </div>
+              <div className="space-y-2.5">
+                {project.planPlates.map((plate, i) => (
+                  <div
+                    key={plate.src + i}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#f7f6f2] border border-[#eaede7]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileImage className="w-4 h-4 text-[#1f7a44] shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#111814] truncate">
+                          {plate.title}
+                        </p>
+                        <p className="text-[11px] text-[#4b5750] truncate">
+                          {plate.type}
+                        </p>
+                      </div>
+                    </div>
+                    <a
+                      href={plate.src}
+                      download={`${project.code.toLowerCase()}-plan-${i + 1}`}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#d5dad2] hover:border-[#1f7a44] text-xs font-semibold text-[#111814] shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#1f7a44]" />
+                      Save
+                    </a>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 

@@ -82,13 +82,14 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return verifySessionToken(raw);
 }
 
-export function buildSessionCookieOptions() {
+export function buildSessionCookieOptions(isHttps = false) {
   return {
     name: SESSION_COOKIE_NAME,
     httpOnly: true,
     sameSite: "lax" as const,
     path: "/",
     maxAge: TOKEN_TTL_SECONDS,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
   };
 }
+
