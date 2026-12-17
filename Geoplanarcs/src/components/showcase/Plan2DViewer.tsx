@@ -12,13 +12,22 @@ import {
   Image as ImageIcon,
   FileSpreadsheet,
   Compass,
+  Download,
+  FileText,
 } from "lucide-react";
-import type { ArchitecturalProject, RoomSpec } from "@/data/projects";
+import type { ArchitecturalProject, PlanPlate, RoomSpec } from "@/data/projects";
+
+export interface DownloadablePlanPlate extends PlanPlate {
+  fileName?: string;
+  mimeType?: string;
+}
 
 interface Plan2DViewerProps {
   project: ArchitecturalProject;
   selectedRoomId: string | null;
   onSelectRoom: (roomId: string | null) => void;
+  customPlates?: DownloadablePlanPlate[];
+  initialMode?: "cad" | "plates";
 }
 
 const roomFillPalette: Record<RoomSpec["zoneType"], string> = {
@@ -33,12 +42,24 @@ const roomFillPalette: Record<RoomSpec["zoneType"], string> = {
   gallery: "#eef3ef",
 };
 
+function buildDownloadHref(src: string): string {
+  if (src.startsWith("/api/files/")) {
+    return src.includes("?") ? `${src}&download=1` : `${src}?download=1`;
+  }
+  return src;
+}
+
 export default function Plan2DViewer({
   project,
   selectedRoomId,
   onSelectRoom,
+  customPlates,
+  initialMode = "cad",
 }: Plan2DViewerProps) {
-  const [subMode, setSubMode] = useState<"cad" | "plates">("cad");
+  const plates: DownloadablePlanPlate[] =
+    customPlates && customPlates.length > 0 ? customPlates : project.planPlates;
+
+  const [subMode, setSubMode] = useState<"cad" | "plates">(initialMode);
   const [activePlateIndex, setActivePlateIndex] = useState(0);
   const [showDimensions, setShowDimensions] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
@@ -48,6 +69,8 @@ export default function Plan2DViewer({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingRef = useRef<{
     active: boolean;
     startX: number;
@@ -58,9 +81,9 @@ export default function Plan2DViewer({
 
   const safePlateIndex = Math.min(
     activePlateIndex,
-    Math.max(0, project.planPlates.length - 1)
+    Math.max(0, plates.length - 1)
   );
-  const activePlate = project.planPlates[safePlateIndex];
+  const activePlate = plates[safePlateIndex];
 
   const pad = 2.6;
   const vbW = project.cadWidth + pad * 2;
@@ -100,6 +123,56 @@ export default function Plan2DViewer({
     setIsDragging(false);
   };
 
+  const handleDownloadCadSvg = () => {
+    if (!svgRef.current) return;
+    const serializer = new XMLSerializer();
+    const rawSvg = serializer.serializeToString(svgRef.current);
+    const blob = new Blob([rawSvg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${project.code.toLowerCase()}-2d-blueprint.svg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadCadPng = () => {
+    if (!svgRef.current) return;
+    const serializer = new XMLSerializer();
+    const svgStr = serializer.serializeToString(svgRef.current);
+    const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const svgUrl = URL.createObjectURL(svgBlob);
+
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const scale = 120;
+      canvas.width = Math.round(vbW * scale);
+      canvas.height = Math.round(vbH * scale);
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const pngUrl = canvas.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = pngUrl;
+        a.download = `${project.code.toLowerCase()}-2d-blueprint.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      URL.revokeObjectURL(svgUrl);
+    };
+    img.src = svgUrl;
+  };
+
+  const isPdfPlate =
+    activePlate?.mimeType === "application/pdf" ||
+    activePlate?.src.toLowerCase().endsWith(".pdf");
+
   return (
     <div className="flex flex-col h-full bg-white rounded-2xl border border-[#dfe4dc] overflow-hidden shadow-xs">
       {/* Toolbar */}
@@ -127,11 +200,11 @@ export default function Plan2DViewer({
             }`}
           >
             <ImageIcon className="w-3.5 h-3.5 text-[#1f7a44]" />
-            Plan Plates ({project.planPlates.length})
+            Plan Plates ({plates.length})
           </button>
         </div>
 
-        {subMode === "cad" && (
+        {subMode === "cad" ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -170,7 +243,6 @@ export default function Plan2DViewer({
               }`}
             >
               <Armchair className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Furnish</span>
             </button>
             <button
               type="button"
@@ -184,7 +256,39 @@ export default function Plan2DViewer({
             >
               <Grid3X3 className="w-3.5 h-3.5" />
             </button>
+
+            <div className="h-4 w-px bg-[#dfe4dc] mx-0.5" />
+
+            <button
+              type="button"
+              onClick={handleDownloadCadSvg}
+              title="Download 2D CAD Blueprint as SVG"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#111814] text-white hover:bg-[#1f7a44] transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              SVG
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadCadPng}
+              title="Download 2D CAD Blueprint as PNG"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#1f7a44] text-white hover:bg-[#175e34] transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              PNG
+            </button>
           </div>
+        ) : (
+          activePlate && (
+            <a
+              href={buildDownloadHref(activePlate.src)}
+              download={activePlate.fileName || `${project.code}-plan`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#1f7a44] text-white hover:bg-[#175e34] transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download Active Plan
+            </a>
+          )
         )}
       </div>
 
@@ -237,12 +341,12 @@ export default function Plan2DViewer({
             style={{
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               transformOrigin: "center center",
-              transition: isDragging
-                ? "none"
-                : "transform 160ms ease-out",
+              transition: isDragging ? "none" : "transform 160ms ease-out",
             }}
           >
             <svg
+              ref={svgRef}
+              xmlns="http://www.w3.org/2000/svg"
               viewBox={`${-pad} ${-pad} ${vbW} ${vbH}`}
               className="w-full h-full max-h-[500px]"
               role="img"
@@ -282,7 +386,6 @@ export default function Plan2DViewer({
                 </pattern>
               </defs>
 
-              {/* Background CAD Grid */}
               {showGrid && (
                 <rect
                   x={-pad}
@@ -293,7 +396,6 @@ export default function Plan2DViewer({
                 />
               )}
 
-              {/* Site Setback / Plot Outline */}
               <rect
                 x={0}
                 y={0}
@@ -305,7 +407,6 @@ export default function Plan2DViewer({
                 strokeDasharray="0.3 0.2"
               />
 
-              {/* Rooms / Spatial Zones */}
               {project.rooms.map((room) => {
                 const isSelected = selectedRoomId === room.id;
                 const baseFill = roomFillPalette[room.zoneType];
@@ -340,7 +441,6 @@ export default function Plan2DViewer({
                 );
               })}
 
-              {/* Furniture CAD Symbols */}
               {showFurniture &&
                 project.rooms.flatMap((room) =>
                   (room.furniture ?? []).map((item, idx) => (
@@ -397,7 +497,6 @@ export default function Plan2DViewer({
                   ))
                 )}
 
-              {/* Trees */}
               {project.trees.map((tree, idx) => (
                 <g key={`tree-${idx}`} pointerEvents="none">
                   <circle
@@ -419,7 +518,6 @@ export default function Plan2DViewer({
                 </g>
               ))}
 
-              {/* Architectural Walls & Glazing */}
               {project.walls.map((wall, idx) => {
                 const thickness = wall.thickness ?? 0.2;
                 const hasGlass = (wall.windowRatio ?? 0) > 0;
@@ -448,7 +546,6 @@ export default function Plan2DViewer({
                 );
               })}
 
-              {/* Room Labels & Areas */}
               {showLabels &&
                 project.rooms.map((room) => {
                   const isSelected = selectedRoomId === room.id;
@@ -485,10 +582,8 @@ export default function Plan2DViewer({
                   );
                 })}
 
-              {/* Overall Dimension Lines */}
               {showDimensions && (
                 <g pointerEvents="none" fill="#1f7a44" stroke="#1f7a44">
-                  {/* Top Horizontal Dimension */}
                   <line
                     x1={0}
                     y1={-1.0}
@@ -516,7 +611,6 @@ export default function Plan2DViewer({
                     {project.cadWidth.toFixed(1)} m
                   </text>
 
-                  {/* Left Vertical Dimension */}
                   <line
                     x1={-1.0}
                     y1={0}
@@ -547,7 +641,6 @@ export default function Plan2DViewer({
                 </g>
               )}
 
-              {/* North Arrow */}
               <g
                 transform={`translate(${project.cadWidth + 1.35}, 1.2) rotate(${project.northAngleDeg})`}
                 pointerEvents="none"
@@ -579,12 +672,46 @@ export default function Plan2DViewer({
         /* Architectural Reference Plan Plates Gallery */
         <div className="flex-1 flex flex-col bg-[#141a16] text-white min-h-[420px]">
           <div className="flex-1 relative flex items-center justify-center p-4 overflow-hidden">
-            {activePlate && (
-              <img
-                src={activePlate.src}
-                alt={activePlate.title}
-                className="max-h-[380px] w-auto object-contain rounded-xl shadow-lg"
-              />
+            {activePlate ? (
+              isPdfPlate ? (
+                <div className="w-full h-[380px] flex flex-col items-center justify-center gap-4 bg-[#1c251f] rounded-xl border border-white/10 p-6">
+                  <FileText className="w-12 h-12 text-[#6ee77a]" />
+                  <div className="text-center">
+                    <p className="font-display font-semibold text-base">
+                      {activePlate.title}
+                    </p>
+                    <p className="text-xs text-white/60 mt-1">
+                      PDF Architectural Drawing Sheet
+                    </p>
+                  </div>
+                  <div className="flex gap-3">
+                    <a
+                      href={activePlate.src}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold"
+                    >
+                      Open PDF Preview
+                    </a>
+                    <a
+                      href={buildDownloadHref(activePlate.src)}
+                      download={activePlate.fileName || "plan.pdf"}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#2db32d] text-[#08120a] text-xs font-semibold"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download PDF
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <img
+                  src={activePlate.src}
+                  alt={activePlate.title}
+                  className="max-h-[380px] w-auto object-contain rounded-xl shadow-lg"
+                />
+              )
+            ) : (
+              <p className="text-sm text-white/60">No 2D plan plates uploaded yet.</p>
             )}
             {activePlate && (
               <div className="absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-black/70 backdrop-blur-sm border border-white/10 text-[11px] font-mono-cad text-[#6ee77a] flex items-center gap-2">
@@ -596,33 +723,55 @@ export default function Plan2DViewer({
 
           {activePlate && (
             <div className="px-4 py-3 bg-black/40 border-t border-white/10 space-y-3">
-              <div>
-                <h4 className="font-display font-semibold text-sm text-white">
-                  {activePlate.title}
-                </h4>
-                <p className="text-xs text-white/65 mt-0.5">
-                  {activePlate.caption}
-                </p>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h4 className="font-display font-semibold text-sm text-white">
+                    {activePlate.title}
+                  </h4>
+                  <p className="text-xs text-white/65 mt-0.5">
+                    {activePlate.caption}
+                  </p>
+                </div>
+                <a
+                  href={buildDownloadHref(activePlate.src)}
+                  download={activePlate.fileName || `${project.code}-plate-${safePlateIndex + 1}`}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-[#2db32d] hover:text-[#08120a] text-xs font-semibold transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Save
+                </a>
               </div>
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                {project.planPlates.map((plate, index) => (
-                  <button
-                    key={plate.src + index}
-                    type="button"
-                    onClick={() => setActivePlateIndex(index)}
-                    className={`shrink-0 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
-                      index === safePlateIndex
-                        ? "border-[#2db32d] scale-[1.03]"
-                        : "border-white/15 opacity-70 hover:opacity-100"
-                    }`}
-                  >
-                    <img
-                      src={plate.src}
-                      alt={plate.title}
-                      className="w-16 h-12 object-cover bg-white/5"
-                    />
-                  </button>
-                ))}
+                {plates.map((plate, index) => {
+                  const thumbIsPdf =
+                    plate.mimeType === "application/pdf" ||
+                    plate.src.toLowerCase().endsWith(".pdf");
+                  return (
+                    <button
+                      key={plate.src + index}
+                      type="button"
+                      onClick={() => setActivePlateIndex(index)}
+                      className={`shrink-0 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
+                        index === safePlateIndex
+                          ? "border-[#2db32d] scale-[1.03]"
+                          : "border-white/15 opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      {thumbIsPdf ? (
+                        <div className="w-16 h-12 bg-white/10 flex flex-col items-center justify-center text-[10px] font-mono-cad text-[#6ee77a]">
+                          <FileText className="w-4 h-4" />
+                          PDF
+                        </div>
+                      ) : (
+                        <img
+                          src={plate.src}
+                          alt={plate.title}
+                          className="w-16 h-12 object-cover bg-white/5"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -631,4 +780,3 @@ export default function Plan2DViewer({
     </div>
   );
 }
-
