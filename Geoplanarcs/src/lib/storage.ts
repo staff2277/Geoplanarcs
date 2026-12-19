@@ -1,12 +1,16 @@
 import fs from "fs/promises";
+import os from "os";
 import path from "path";
 import crypto from "crypto";
+import { getStore } from "@netlify/blobs";
 import { hashPassword } from "./auth";
 import type { ClientShowcase, UserRecord } from "./types";
 
-const STORAGE_DIR = path.join(process.cwd(), "storage");
-const DB_PATH = path.join(STORAGE_DIR, "db.json");
-export const UPLOADS_DIR = path.join(STORAGE_DIR, "uploads");
+const LOCAL_STORAGE_DIR = path.join(process.cwd(), "storage");
+const TMP_STORAGE_DIR = path.join(os.tmpdir(), "geoplanarcs-storage");
+const BLOB_DB_STORE = "geoplanarcs-db";
+const BLOB_FILES_STORE = "geoplanarcs-uploads";
+const DB_KEY = "db.json";
 
 interface StoreData {
   users: UserRecord[];
@@ -121,27 +125,131 @@ function createSeedData(): StoreData {
   };
 }
 
-async function ensureStorage(): Promise<void> {
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+function shouldUseNetlifyBlobs(): boolean {
+  return Boolean(
+    process.env.NETLIFY === "true" ||
+      (globalThis as { netlifyBlobsContext?: unknown }).netlifyBlobsContext ||
+      (process.env.SITE_ID && process.env.NETLIFY_BLOBS_TOKEN)
+  );
+}
+
+async function resolveWritableStorageDir(): Promise<string> {
   try {
-    await fs.access(DB_PATH);
+    await fs.mkdir(path.join(LOCAL_STORAGE_DIR, "uploads"), {
+      recursive: true,
+    });
+    const probe = path.join(LOCAL_STORAGE_DIR, ".write-probe");
+    await fs.writeFile(probe, "ok", "utf8");
+    await fs.unlink(probe);
+    return LOCAL_STORAGE_DIR;
   } catch {
-    const seed = createSeedData();
-    await fs.writeFile(DB_PATH, JSON.stringify(seed, null, 2), "utf8");
+    await fs.mkdir(path.join(TMP_STORAGE_DIR, "uploads"), { recursive: true });
+    return TMP_STORAGE_DIR;
   }
 }
 
+async function readLocalStore(): Promise<StoreData> {
+  const dir = await resolveWritableStorageDir();
+  const dbPath = path.join(dir, "db.json");
+  try {
+    const raw = await fs.readFile(dbPath, "utf8");
+    return JSON.parse(raw) as StoreData;
+  } catch {
+    const seed = createSeedData();
+    await fs.writeFile(dbPath, JSON.stringify(seed, null, 2), "utf8");
+    return seed;
+  }
+}
+
+async function writeLocalStore(data: StoreData): Promise<void> {
+  const dir = await resolveWritableStorageDir();
+  const dbPath = path.join(dir, "db.json");
+  const tmpPath = `${dbPath}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
+  await fs.rename(tmpPath, dbPath);
+}
+
 async function readStore(): Promise<StoreData> {
-  await ensureStorage();
-  const raw = await fs.readFile(DB_PATH, "utf8");
-  return JSON.parse(raw) as StoreData;
+  if (shouldUseNetlifyBlobs()) {
+    try {
+      const store = getStore({ name: BLOB_DB_STORE, consistency: "strong" });
+      const existing = (await store.get(DB_KEY, {
+        type: "json",
+      })) as StoreData | null;
+      if (existing && Array.isArray(existing.users) && Array.isArray(existing.showcases)) {
+        return existing;
+      }
+      const seed = createSeedData();
+      await store.setJSON(DB_KEY, seed);
+      return seed;
+    } catch {
+      return readLocalStore();
+    }
+  }
+  return readLocalStore();
 }
 
 async function writeStore(data: StoreData): Promise<void> {
-  await ensureStorage();
-  const tmpPath = `${DB_PATH}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
-  await fs.rename(tmpPath, DB_PATH);
+  if (shouldUseNetlifyBlobs()) {
+    try {
+      const store = getStore({ name: BLOB_DB_STORE, consistency: "strong" });
+      await store.setJSON(DB_KEY, data);
+      return;
+    } catch {
+      await writeLocalStore(data);
+      return;
+    }
+  }
+  await writeLocalStore(data);
+}
+
+export async function saveUploadedFile(
+  storedName: string,
+  bytes: Buffer,
+  contentType: string
+): Promise<void> {
+  if (shouldUseNetlifyBlobs()) {
+    try {
+      const store = getStore({ name: BLOB_FILES_STORE, consistency: "strong" });
+      const arrayBuf = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength
+      ) as ArrayBuffer;
+      await store.set(storedName, arrayBuf, {
+        metadata: { contentType },
+      });
+      return;
+    } catch {
+      // Fallback to writable local/tmp directory
+    }
+  }
+  const dir = await resolveWritableStorageDir();
+  await fs.writeFile(path.join(dir, "uploads", storedName), bytes);
+}
+
+export async function readUploadedFile(
+  storedName: string
+): Promise<Buffer | null> {
+  if (shouldUseNetlifyBlobs()) {
+    try {
+      const store = getStore({ name: BLOB_FILES_STORE, consistency: "strong" });
+      const data = await store.get(storedName, { type: "arrayBuffer" });
+      if (data) {
+        return Buffer.from(data);
+      }
+    } catch {
+      // Fallback to local/tmp directory
+    }
+  }
+
+  for (const baseDir of [LOCAL_STORAGE_DIR, TMP_STORAGE_DIR]) {
+    try {
+      return await fs.readFile(path.join(baseDir, "uploads", storedName));
+    } catch {
+      // Try next storage root
+    }
+  }
+  return null;
 }
 
 export async function listUsers(): Promise<UserRecord[]> {
@@ -266,4 +374,3 @@ export function sanitizeSlug(raw: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 64);
 }
-

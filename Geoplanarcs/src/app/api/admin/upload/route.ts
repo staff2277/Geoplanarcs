@@ -1,9 +1,8 @@
-import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { UPLOADS_DIR } from "@/lib/storage";
+import { saveUploadedFile } from "@/lib/storage";
 
 const ALLOWED_2D_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg", ".pdf"]);
 const ALLOWED_3D_EXT = new Set([".glb", ".gltf"]);
@@ -52,9 +51,12 @@ export async function POST(req: NextRequest) {
       .slice(0, 48);
     const storedName = `${Date.now()}-${crypto.randomBytes(3).toString("hex")}-${baseSafe}${ext}`;
 
-    await fs.mkdir(UPLOADS_DIR, { recursive: true });
     const bytes = Buffer.from(await file.arrayBuffer());
-    await fs.writeFile(path.join(UPLOADS_DIR, storedName), bytes);
+    await saveUploadedFile(
+      storedName,
+      bytes,
+      file.type || "application/octet-stream"
+    );
 
     return NextResponse.json({
       url: `/api/files/${encodeURIComponent(storedName)}`,
@@ -70,4 +72,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-

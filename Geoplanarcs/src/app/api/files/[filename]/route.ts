@@ -1,7 +1,6 @@
-import fs from "fs/promises";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
-import { UPLOADS_DIR } from "@/lib/storage";
+import { readUploadedFile } from "@/lib/storage";
 
 const MIME_MAP: Record<string, string> = {
   ".png": "image/png",
@@ -20,27 +19,25 @@ export async function GET(
 ) {
   const { filename } = await context.params;
   const safeName = path.basename(decodeURIComponent(filename));
-  const fullPath = path.join(UPLOADS_DIR, safeName);
 
-  try {
-    const data = await fs.readFile(fullPath);
-    const ext = path.extname(safeName).toLowerCase();
-    const contentType = MIME_MAP[ext] || "application/octet-stream";
-    const download = req.nextUrl.searchParams.get("download") === "1";
-
-    const headers = new Headers();
-    headers.set("Content-Type", contentType);
-    headers.set("Cache-Control", "public, max-age=3600");
-    if (download) {
-      headers.set(
-        "Content-Disposition",
-        `attachment; filename="${safeName.replace(/"/g, "")}"`
-      );
-    }
-
-    return new NextResponse(data, { status: 200, headers });
-  } catch {
+  const data = await readUploadedFile(safeName);
+  if (!data) {
     return NextResponse.json({ error: "File not found." }, { status: 404 });
   }
-}
 
+  const ext = path.extname(safeName).toLowerCase();
+  const contentType = MIME_MAP[ext] || "application/octet-stream";
+  const download = req.nextUrl.searchParams.get("download") === "1";
+
+  const headers = new Headers();
+  headers.set("Content-Type", contentType);
+  headers.set("Cache-Control", "public, max-age=3600");
+  if (download) {
+    headers.set(
+      "Content-Disposition",
+      `attachment; filename="${safeName.replace(/"/g, "")}"`
+    );
+  }
+
+  return new NextResponse(new Uint8Array(data), { status: 200, headers });
+}
